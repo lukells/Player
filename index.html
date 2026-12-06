@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111214">
+<title>Player Telegram</title>
+<style>
+:root{--bg:#111214;--card:#1b1d21;--line:#2a2d33;--ink:#f2f2f0;--dim:#9a9ea6;--acc:#2aabee;--acc2:#1e8fcc;--bad:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:210px}
+h1{font-size:22px;margin:0}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+.hidden{display:none!important}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+label{display:block;font-size:14px;color:var(--dim);margin:10px 0 4px}
+input{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0d0e10;color:var(--ink)}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:#24272c;color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#04111a;font-weight:600}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--dim);font-size:14px}
+.err{color:var(--bad);font-size:14px;min-height:1em}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:12px;align-items:center;padding:10px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.list li.on{background:#1d2a33}
+.list li .t{flex:1;overflow:hidden}
+.list li .t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list li .t span{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.list li .d{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.dot{width:8px;height:8px;border-radius:50%;background:transparent;flex:none}
+.cached .dot{background:#3fbf7f}
+.chat{padding:12px;border:1px solid var(--line);border-radius:10px;margin:6px 0;cursor:pointer}
+.chat:hover{border-color:var(--acc)}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#16181bf2;backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+#bar .in{max-width:720px;margin:0 auto}
+#np{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#npa{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.2em}
+#seek{width:100%;accent-color:var(--acc);padding:0;margin:8px 0 2px}
+.times{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.ctr{display:flex;justify-content:center;gap:14px;align-items:center;margin-top:6px}
+.ctr button{width:52px;height:52px;padding:0;border-radius:50%;display:grid;place-items:center}
+.ctr #play{width:64px;height:64px;background:var(--acc);border-color:var(--acc)}
+.ctr button.act{color:var(--acc);border-color:var(--acc)}
+svg{width:24px;height:24px;fill:currentColor}
+#play svg{fill:#04111a;width:30px;height:30px}
+#status{font-size:12px;color:var(--dim);text-align:center;min-height:1.2em}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 1. Configuração -->
+  <section id="vSetup" class="hidden">
+    <h1>Player Telegram</h1>
+    <p class="muted">Passo 1: pegue o <b>api_id</b> e o <b>api_hash</b> em my.telegram.org → "API development tools". Eles ficam salvos só neste aparelho.</p>
+    <div class="card">
+      <label for="apiId">api_id</label><input id="apiId" inputmode="numeric" autocomplete="off">
+      <label for="apiHash">api_hash</label><input id="apiHash" autocomplete="off">
+      <label for="phone">Seu número com DDI (ex: +5524999999999)</label><input id="phone" type="tel" autocomplete="tel">
+      <div class="err" id="eSetup"></div>
+      <button class="pri" id="bLogin">Entrar</button>
+    </div>
+  </section>
+
+  <!-- 2. Código / senha -->
+  <section id="vCode" class="hidden">
+    <h1 id="codeTitle">Código de login</h1>
+    <div class="card">
+      <p class="muted" id="codeHelp">O Telegram mandou um código pelo próprio app. Digite aqui.</p>
+      <input id="code" autocomplete="one-time-code">
+      <div class="err" id="eCode"></div>
+      <button class="pri" id="bCode">Confirmar</button>
+    </div>
+  </section>
+
+  <!-- 3. Escolher canal -->
+  <section id="vPick" class="hidden">
+    <h1>De onde vêm as músicas?</h1>
+    <p class="muted">Escolha o canal ou grupo onde você guardou os áudios.</p>
+    <div id="chats"></div>
+  </section>
+
+  <!-- 4. Biblioteca -->
+  <section id="vLib" class="hidden">
+    <div class="top">
+      <div><h1 id="libName">Biblioteca</h1><div class="muted" id="libInfo"></div></div>
+      <div class="row">
+        <button id="bScan">Atualizar</button>
+        <button id="bMenu">Opções</button>
+      </div>
+    </div>
+    <div id="menu" class="card hidden">
+      <div class="row">
+        <button id="bChange">Trocar canal</button>
+        <button id="bClear">Limpar músicas baixadas</button>
+        <button id="bOut">Sair da conta</button>
+      </div>
+      <p class="muted" id="cacheInfo"></p>
+    </div>
+    <input id="q" type="search" placeholder="Buscar música ou artista" style="margin:12px 0">
+    <ul class="list" id="tracks"></ul>
+  </section>
+
+  <p class="muted" id="boot">Carregando…</p>
+</div>
+
+<div id="bar" class="hidden">
+  <div class="in">
+    <div id="np">Nada tocando</div>
+    <div id="npa"></div>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Posição">
+    <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+    <div class="ctr">
+      <button id="bShuf" class="act" aria-label="Aleatório"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2 1.4-1.4zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4h-5.5zm.3 9.4-1.4 1.4 3.1 3.1-2 2.1H20v-5.5l-2 2-3.2-3.1z"/></svg></button>
+      <button id="bPrev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+      <button id="play" aria-label="Tocar"><svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5v14l11-7z"/></svg></button>
+      <button id="bNext" aria-label="Próxima"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+      <button id="bRep" aria-label="Repetir faixa"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+    </div>
+    <div id="status"></div>
+  </div>
+</div>
+<audio id="au" preload="auto"></audio>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d = null) { try { const v = localStorage.getItem('tgp_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('tgp_' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem('tgp_' + k); } catch {} }
+};
+const views = ['vSetup', 'vCode', 'vPick', 'vLib'];
+const show = v => { views.forEach(x => $(x).classList.toggle('hidden', x !== v)); $('boot').classList.add('hidden'); };
+const status = t => { $('status').textContent = t || ''; };
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+/* ---------- Biblioteca GramJS ---------- */
+let TelegramClient, Api, StringSession;
+{
+  const fontes = ['https://esm.sh/telegram@2.26.22', 'https://cdn.jsdelivr.net/npm/telegram@2.26.22/+esm'];
+  let ultimoErro;
+  for (const url of fontes) {
+    try {
+      $('boot').textContent = 'Carregando biblioteca do Telegram…';
+      const m = await import(url);
+      const lib = m.TelegramClient ? m : (m.default || m);
+      TelegramClient = lib.TelegramClient; Api = lib.Api; StringSession = lib.sessions?.StringSession;
+      if (TelegramClient && StringSession) break;
+    } catch (e) { ultimoErro = e; }
+  }
+  if (!TelegramClient || !StringSession) {
+    $('boot').textContent = 'Não consegui carregar a biblioteca do Telegram. Se você abriu este arquivo dentro do app do Claude ou direto do gerenciador de arquivos, ele não funciona: abra pelo link do GitHub Pages no Chrome. (' + (ultimoErro?.message || 'biblioteca incompleta') + ')';
+    throw ultimoErro || new Error('lib');
+  }
+}
+
+/* ---------- Cache de músicas (IndexedDB) ---------- */
+const db = await new Promise(res => {
+  try {
+    const r = indexedDB.open('tgplayer', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+  } catch { res(null); }
+});
+const idb = (mode, fn) => new Promise(res => {
+  if (!db) return res(null);
+  try { const tx = db.transaction('files', mode); const r = fn(tx.objectStore('files')); tx.oncomplete = () => res(r?.result ?? null); tx.onerror = () => res(null); } catch { res(null); }
+});
+const cacheGet = k => idb('readonly', s => s.get(k));
+const cachePut = (k, v) => idb('readwrite', s => s.put(v, k));
+const cacheKeys = () => idb('readonly', s => s.getAllKeys());
+const cacheClear = () => idb('readwrite', s => s.clear());
+let cached = new Set();
+
+/* ---------- Estado ---------- */
+let client = null, peer = null, msgsById = new Map();
+let tracks = LS.get('tracks', []);
+let order = [], pos = -1, shuffle = LS.get('shuffle', true), repeat = false;
+const mem = new Map();          // id -> objectURL (memória)
+const loading = new Map();      // id -> Promise
+
+/* ---------- Login ---------- */
+let resolveCode = null;
+const askInput = (title, help, type) => new Promise(r => {
+  $('codeTitle').textContent = title; $('codeHelp').textContent = help;
+  $('code').type = type; $('code').value = ''; $('eCode').textContent = '';
+  show('vCode'); $('code').focus(); resolveCode = r;
+});
+$('bCode').onclick = () => { if (resolveCode) { const r = resolveCode; resolveCode = null; r($('code').value.trim()); $('eCode').textContent = 'Aguarde…'; } };
+$('code').onkeydown = e => { if (e.key === 'Enter') $('bCode').click(); };
+
+async function connect(apiId, apiHash, phone) {
+  const session = new StringSession(LS.get('session', ''));
+  client = new TelegramClient(session, apiId, apiHash, { connectionRetries: 5, useWSS: true });
+  await client.start({
+    phoneNumber: async () => phone,
+    phoneCode: async () => askInput('Código de login', 'O Telegram mandou um código pelo próprio app. Digite aqui.', 'text'),
+    password: async () => askInput('Senha de duas etapas', 'Sua conta tem verificação em duas etapas. Digite a senha.', 'password'),
+    onError: e => { $('eCode').textContent = e.message; $('eSetup').textContent = e.message; }
+  });
+  LS.set('session', client.session.save());
+}
+
+$('bLogin').onclick = async () => {
+  const apiId = parseInt($('apiId').value.trim(), 10), apiHash = $('apiHash').value.trim(), phone = $('phone').value.replace(/\s/g, '');
+  if (!apiId || !apiHash || !phone.startsWith('+')) { $('eSetup').textContent = 'Preencha os três campos (número começando com +55).'; return; }
+  LS.set('cfg', { apiId, apiHash, phone });
+  $('eSetup').textContent = 'Conectando…';
+  try { await connect(apiId, apiHash, phone); await pickChat(); }
+  catch (e) { show('vSetup'); $('eSetup').textContent = 'Erro: ' + e.message; }
+};
+
+/* ---------- Escolher chat ---------- */
+async function pickChat() {
+  show('vPick'); $('chats').textContent = 'Carregando conversas…';
+  const dialogs = await client.getDialogs({ limit: 200 });
+  const box = $('chats'); box.textContent = '';
+  const add = (name, sub, id) => {
+    const d = document.createElement('div'); d.className = 'chat';
+    const b = document.createElement('b'); b.textContent = name;
+    const s = document.createElement('div'); s.className = 'muted'; s.textContent = sub;
+    d.append(b, s); d.onclick = () => choose(id, name); box.append(d);
+  };
+  add('Mensagens Salvas', 'Seus arquivos salvos', 'me');
+  dialogs.filter(d => d.isChannel || d.isGroup).forEach(d => add(d.title || 'Sem nome', d.isChannel && !d.isGroup ? 'Canal' : 'Grupo', String(d.id)));
+}
+async function choose(id, name) {
+  LS.set('chat', { id, name }); tracks = []; LS.set('tracks', []);
+  await openChat(); await scan();
+}
+async function resolvePeer(id) {
+  if (id === 'me') return 'me';
+  const dialogs = await client.getDialogs({ limit: 200 });
+  const d = dialogs.find(x => String(x.id) === id);
+  if (!d) throw new Error('Canal não encontrado. Escolha de novo em Opções → Trocar canal.');
+  return d.entity;
+}
+async function openChat() {
+  const c = LS.get('chat');
+  peer = await resolvePeer(c.id);
+  $('libName').textContent = c.name; show('vLib'); $('bar').classList.remove('hidden');
+  render();
+}
+
+/* ---------- Ler músicas ---------- */
+function meta(msg) {
+  const doc = msg.media?.document; if (!doc || !doc.mimeType?.startsWith('audio')) return null;
+  let title = '', artist = '', dur = 0, file = '';
+  for (const a of doc.attributes || []) {
+    if (a.className === 'DocumentAttributeAudio') { if (a.voice) return null; title = a.title || ''; artist = a.performer || ''; dur = a.duration || 0; }
+    if (a.className === 'DocumentAttributeFilename') file = a.fileName || '';
+  }
+  return { id: msg.id, title: title || file.replace(/\.[^.]+$/, '') || 'Faixa ' + msg.id, artist, dur, size: Number(doc.size || 0), mime: doc.mimeType };
+}
+async function scan() {
+  $('libInfo').textContent = 'Procurando músicas…';
+  const found = [];
+  try {
+    for await (const m of client.iterMessages(peer, { filter: new Api.InputMessagesFilterMusic() })) {
+      const t = meta(m); if (t) { found.push(t); msgsById.set(t.id, m); }
+      if (found.length % 50 === 0) $('libInfo').textContent = found.length + ' músicas encontradas…';
+    }
+  } catch (e) { $('libInfo').textContent = 'Erro ao ler: ' + e.message; return; }
+  tracks = found; LS.set('tracks', tracks); buildOrder(); render();
+}
+async function getMsg(id) {
+  if (msgsById.has(id)) return msgsById.get(id);
+  const [m] = await client.getMessages(peer, { ids: [id] });
+  if (!m) throw new Error('Mensagem apagada'); msgsById.set(id, m); return m;
+}
+
+/* ---------- Lista ---------- */
+function render() {
+  const q = $('q').value.trim().toLowerCase();
+  const cur = order[pos];
+  const ul = $('tracks'); ul.textContent = '';
+  const frag = document.createDocumentFragment();
+  tracks.forEach((t, i) => {
+    if (q && !(t.title + ' ' + t.artist).toLowerCase().includes(q)) return;
+    const li = document.createElement('li');
+    li.className = (i === cur ? 'on ' : '') + (cached.has(t.id) ? 'cached' : '');
+    const dot = document.createElement('span'); dot.className = 'dot';
+    const tx = document.createElement('div'); tx.className = 't';
+    const b = document.createElement('b'); b.textContent = t.title;
+    const s = document.createElement('span'); s.textContent = t.artist || '—';
+    tx.append(b, s);
+    const d = document.createElement('span'); d.className = 'd'; d.textContent = fmt(t.dur);
+    li.append(dot, tx, d); li.onclick = () => playIndex(i);
+    frag.append(li);
+  });
+  ul.append(frag);
+  const mb = tracks.reduce((a, t) => a + t.size, 0) / 1048576;
+  $('libInfo').textContent = tracks.length + ' músicas · ' + cached.size + ' baixadas no aparelho';
+  $('cacheInfo').textContent = 'Músicas baixadas ficam no aparelho e tocam sem gastar internet de novo (ponto verde). Total da biblioteca: ' + mb.toFixed(0) + ' MB.';
+}
+$('q').oninput = render;
+
+/* ---------- Fila ---------- */
+function buildOrder(keepCurrent) {
+  const cur = order[pos];
+  order = tracks.map((_, i) => i);
+  if (shuffle) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  if (keepCurrent && cur != null) { order.splice(order.indexOf(cur), 1); order.unshift(cur); pos = 0; } else pos = -1;
+}
+
+/* ---------- Download ---------- */
+function fetchTrack(t) {
+  if (mem.has(t.id)) return Promise.resolve(mem.get(t.id));
+  if (loading.has(t.id)) return loading.get(t.id);
+  const p = (async () => {
+    let blob = await cacheGet(t.id);
+    if (!blob) {
+      const m = await getMsg(t.id);
+      const buf = await client.downloadMedia(m, {
+        progressCallback: (got, total) => { if (order[pos] != null && tracks[order[pos]]?.id === t.id) status('Baixando ' + Math.round(Number(got) / Number(total || t.size || 1) * 100) + '%'); }
+      });
+      blob = new Blob([buf], { type: t.mime || 'audio/mpeg' });
+      await cachePut(t.id, blob); cached.add(t.id);
+    }
+    const url = URL.createObjectURL(blob); mem.set(t.id, url);
+    if (mem.size > 4) { const [k, u] = mem.entries().next().value; if (k !== t.id) { URL.revokeObjectURL(u); mem.delete(k); } }
+    return url;
+  })();
+  loading.set(t.id, p); p.finally(() => loading.delete(t.id)); return p;
+}
+
+/* ---------- Tocar ---------- */
+const au = $('au');
+async function playPos(p) {
+  if (!tracks.length) return;
+  pos = (p + order.length) % order.length;
+  const t = tracks[order[pos]];
+  $('np').textContent = t.title; $('npa').textContent = t.artist; document.title = t.title + ' · Player';
+  setMediaSession(t); render();
+  try {
+    const url = await fetchTrack(t);
+    if (tracks[order[pos]]?.id !== t.id) return;
+    au.src = url; await au.play(); status('');
+    preloadNext();
+  } catch (e) { status('Erro: ' + e.message + ' — pulando'); setTimeout(() => playPos(pos + 1), 1500); }
+}
+function playIndex(i) { const k = order.indexOf(i); if (k < 0) buildOrder(); playPos(order.indexOf(i)); }
+function preloadNext() { if (order.length > 1) fetchTrack(tracks[order[(pos + 1) % order.length]]).catch(() => {}); }
+function next() { playPos(pos + 1); }
+function prev() { if (au.currentTime > 4) au.currentTime = 0; else playPos(pos - 1); }
+function toggle() { if (pos < 0) { if (!order.length) buildOrder(); return playPos(0); } au.paused ? au.play() : au.pause(); }
+
+au.onended = () => repeat ? (au.currentTime = 0, au.play()) : next();
+au.onplay = au.onpause = () => {
+  $('playIcon').setAttribute('d', au.paused ? 'M8 5v14l11-7z' : 'M6 19h4V5H6v14zm8-14v14h4V5h-4z');
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = au.paused ? 'paused' : 'playing';
+};
+let dragging = false;
+au.ontimeupdate = () => {
+  if (!dragging && au.duration) $('seek').value = au.currentTime / au.duration * 1000;
+  $('tCur').textContent = fmt(au.currentTime); $('tDur').textContent = fmt(au.duration);
+  try { if (au.duration && 'mediaSession' in navigator) navigator.mediaSession.setPositionState({ duration: au.duration, position: au.currentTime, playbackRate: 1 }); } catch {}
+};
+$('seek').oninput = () => { dragging = true; };
+$('seek').onchange = () => { if (au.duration) au.currentTime = $('seek').value / 1000 * au.duration; dragging = false; };
+$('play').onclick = toggle; $('bNext').onclick = next; $('bPrev').onclick = prev;
+$('bShuf').classList.toggle('act', shuffle);
+$('bShuf').onclick = () => { shuffle = !shuffle; LS.set('shuffle', shuffle); $('bShuf').classList.toggle('act', shuffle); buildOrder(true); preloadNext(); };
+$('bRep').onclick = () => { repeat = !repeat; $('bRep').classList.toggle('act', repeat); };
+
+/* ---------- Controles da tela de bloqueio ---------- */
+function setMediaSession(t) {
+  if (!('mediaSession' in navigator)) return;
+  navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist || '', album: LS.get('chat')?.name || 'Telegram' });
+  const h = { play: () => au.play(), pause: () => au.pause(), nexttrack: next, previoustrack: prev,
+    seekto: d => { au.currentTime = d.seekTime; }, seekbackward: () => { au.currentTime -= 10; }, seekforward: () => { au.currentTime += 10; } };
+  for (const [k, f] of Object.entries(h)) { try { navigator.mediaSession.setActionHandler(k, f); } catch {} }
+}
+
+/* ---------- Menu ---------- */
+$('bMenu').onclick = () => $('menu').classList.toggle('hidden');
+$('bScan').onclick = () => scan();
+$('bChange').onclick = () => { $('menu').classList.add('hidden'); pickChat(); };
+$('bClear').onclick = async () => { await cacheClear(); cached = new Set(); render(); };
+$('bOut').onclick = async () => {
+  try { await client.invoke(new Api.auth.LogOut()); } catch {}
+  ['session', 'chat', 'tracks'].forEach(LS.del); await cacheClear(); location.reload();
+};
+
+/* ---------- Início ---------- */
+cached = new Set((await cacheKeys()) || []);
+const cfg = LS.get('cfg');
+if (cfg) { $('apiId').value = cfg.apiId; $('apiHash').value = cfg.apiHash; $('phone').value = cfg.phone; }
+if (cfg && LS.get('session')) {
+  try {
+    $('boot').textContent = 'Conectando ao Telegram…';
+    await connect(cfg.apiId, cfg.apiHash, cfg.phone);
+    if (LS.get('chat')) { buildOrder(); await openChat(); if (!tracks.length) await scan(); }
+    else await pickChat();
+  } catch (e) { show('vSetup'); $('eSetup').textContent = 'Reconecte: ' + e.message; }
+} else show('vSetup');
+</script>
+</body>
+</html>
